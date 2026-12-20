@@ -1,6 +1,6 @@
 """Write the API schema to frontend/openapi.json (used by `npm run generate-client`).
 
-    uv run python -m app.scripts.export_openapi
+uv run python -m app.scripts.export_openapi
 """
 
 import json

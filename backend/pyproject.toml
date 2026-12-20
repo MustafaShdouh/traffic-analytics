@@ -26,10 +26,24 @@ dev = [
 # GPU / computer vision stack. Only Mustafa installs it: `uv sync --group cv`
 cv = [
     "ultralytics>=8.4",
+    "lap>=0.5",
+    "torch>=2.14",
+    "torchvision",
 ]
 
 [tool.uv]
 default-groups = ["dev"]
+
+# On Windows, PyPI only has CPU builds of PyTorch. Take the CUDA build from PyTorch's own
+# index instead (Linux PyPI builds already include CUDA). Needs an up-to-date NVIDIA driver.
+[[tool.uv.index]]
+name = "pytorch-cuda"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cuda", marker = "sys_platform == 'win32'" }]
+torchvision = [{ index = "pytorch-cuda", marker = "sys_platform == 'win32'" }]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
