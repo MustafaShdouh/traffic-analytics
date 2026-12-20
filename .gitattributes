@@ -1,0 +1,5 @@
+# Keep line endings the same on every OS (avoids noisy diffs between Windows and Linux/CI)
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary

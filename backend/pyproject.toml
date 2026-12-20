@@ -1,0 +1,44 @@
+[project]
+name = "traffic-analytics-backend"
+version = "0.1.0"
+description = "Traffic analytics platform: API, CV pipeline and worker"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "fastapi[standard]>=0.115",
+    "sqlmodel>=0.0.22",
+    "alembic>=1.14",
+    "psycopg[binary]>=3.2",
+    "pydantic-settings>=2.6",
+    "pyjwt>=2.10",
+    "pwdlib[argon2]>=0.2",
+    "python-multipart>=0.0.18",
+    "opencv-python-headless>=4.10",
+    "numpy>=1.26",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "httpx>=0.28",
+    "ruff>=0.8",
+]
+# GPU / computer vision stack. Only Mustafa installs it: `uv sync --group cv`
+cv = [
+    "ultralytics>=8.4",
+]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["gpu: needs the cv group and a real video (not run in CI)"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B008"]
