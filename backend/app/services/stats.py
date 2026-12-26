@@ -207,6 +207,28 @@ def list_dashboard_sites(session: Session, user: User) -> list[DashboardSite]:
     return result
 
 
+class DateRangeError(ValueError):
+    """Raised when a requested dashboard date range is out of bounds or too wide."""
+
+
+MIN_QUERY_DATE = date(2000, 1, 1)
+MAX_QUERY_DATE = date(2100, 12, 31)
+MAX_RANGE_DAYS = 366
+
+
+def _validate_date_range(date_from: date | None, date_to: date | None) -> None:
+    for label, d in (("from", date_from), ("to", date_to)):
+        if d is not None and not (MIN_QUERY_DATE <= d <= MAX_QUERY_DATE):
+            raise DateRangeError(
+                f"The '{label}' date must be between {MIN_QUERY_DATE} and {MAX_QUERY_DATE}."
+            )
+    if date_from is not None and date_to is not None:
+        if date_from > date_to:
+            raise DateRangeError("The 'from' date must be on or before the 'to' date.")
+        if (date_to - date_from).days + 1 > MAX_RANGE_DAYS:
+            raise DateRangeError(f"Date range cannot exceed {MAX_RANGE_DAYS} days.")
+
+
 def get_site_summary(
     session: Session,
     site_id: int,
@@ -214,11 +236,14 @@ def get_site_summary(
     date_to: date | None = None,
 ) -> Summary:
     """Return KPI summary counts, reachable share, peak hour, and busiest weekday."""
+    _validate_date_range(date_from, date_to)
     window = _resolve_site_window(session, site_id, date_from, date_to)
     if window is None:
         return _empty_summary()
 
     start_date, end_date, video_ids, merged_intervals = window
+    if (end_date - start_date).days + 1 > MAX_RANGE_DAYS:
+        raise DateRangeError(f"Date range cannot exceed {MAX_RANGE_DAYS} days.")
     if not merged_intervals:
         return _empty_summary()
 
@@ -235,8 +260,10 @@ def get_site_summary(
         duration_s = (clip_end - clip_start).total_seconds()
         covered_dates.update(_video_local_dates(clip_start, duration_s))
         cur = clip_start.astimezone(LOCAL_TZ).replace(minute=0, second=0, microsecond=0)
-        last_hour = (clip_end - timedelta(microseconds=1)).astimezone(LOCAL_TZ).replace(
-            minute=0, second=0, microsecond=0
+        last_hour = (
+            (clip_end - timedelta(microseconds=1))
+            .astimezone(LOCAL_TZ)
+            .replace(minute=0, second=0, microsecond=0)
         )
         while cur <= last_hour:
             d = cur.date()
@@ -343,9 +370,14 @@ def get_site_timeseries(
     classes: frozenset[ObjectClass] | None = None,
 ) -> TimeSeries:
     """Return bucketed class counts; buckets with no processed video return counts=None (FR-29)."""
+    _validate_date_range(date_from, date_to)
     window = _resolve_site_window(session, site_id, date_from, date_to)
     if window is None:
         return TimeSeries(bucket=bucket, points=[])
+
+    start_date, end_date, video_ids, merged_intervals = window
+    if (end_date - start_date).days + 1 > MAX_RANGE_DAYS:
+        raise DateRangeError(f"Date range cannot exceed {MAX_RANGE_DAYS} days.")
 
     start_date, end_date, video_ids, merged_intervals = window
     range_start_utc = _local_day_start_utc(start_date)

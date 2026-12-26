@@ -12,6 +12,7 @@ from app.api.deps import CurrentUser, SessionDep, get_site_for_viewer
 from app.models import ObjectClass
 from app.schemas.dashboard import Bucket, DashboardSite, Summary, TimeSeries
 from app.services.stats import (
+    DateRangeError,
     get_site_summary,
     get_site_timeseries,
     list_dashboard_sites,
@@ -55,7 +56,10 @@ def get_summary(
     date_to: Annotated[date | None, Query(alias="to")] = None,
 ) -> Summary:
     get_site_for_viewer(site_id, session, user)
-    return get_site_summary(session, site_id, date_from=date_from, date_to=date_to)
+    try:
+        return get_site_summary(session, site_id, date_from=date_from, date_to=date_to)
+    except DateRangeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/dashboard/sites/{site_id}/timeseries", response_model=TimeSeries)
@@ -70,11 +74,14 @@ def get_timeseries(
 ) -> TimeSeries:
     get_site_for_viewer(site_id, session, user)
     selected_classes = _parse_classes(classes)
-    return get_site_timeseries(
-        session,
-        site_id,
-        date_from=date_from,
-        date_to=date_to,
-        bucket=bucket,
-        classes=selected_classes,
-    )
+    try:
+        return get_site_timeseries(
+            session,
+            site_id,
+            date_from=date_from,
+            date_to=date_to,
+            bucket=bucket,
+            classes=selected_classes,
+        )
+    except DateRangeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

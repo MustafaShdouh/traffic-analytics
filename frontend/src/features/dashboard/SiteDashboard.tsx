@@ -2,9 +2,7 @@
 // Adam embeds it on the admin site page for review before publishing.
 // PR #2: KPI summary cards + counts-over-time chart (FR-25, FR-29).
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
 import {
   CartesianGrid,
   Legend,
@@ -33,18 +31,33 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/api";
-import { LOCAL_TZ, WEEKDAYS } from "@/lib/time";
+import { LOCAL_TZ } from "@/lib/time";
 
 type Bucket = TimeSeries["bucket"];
 type PeakHour = NonNullable<Summary["peak_hour"]>;
 type ObjectClass = "person" | "bicycle" | "car" | "motorcycle" | "bus" | "truck";
 
-interface ChartRow {
+type ChartRow = {
   label: string;
   hasData: boolean;
-  vehicles: number | null;
-  pedestrians: number | null;
-}
+} & Record<ObjectClass, number | null>;
+
+const MIN_YEAR = 2000;
+const MAX_YEAR = 2100;
+const MIN_DATE = `${MIN_YEAR}-01-01`;
+const MAX_DATE = `${MAX_YEAR}-12-31`;
+const MAX_RANGE_DAYS = 366;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const FULL_WEEKDAYS = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+] as const;
 
 const ALL_CLASSES: ObjectClass[] = [
   "person",
@@ -64,11 +77,37 @@ const CLASS_LABEL: Record<ObjectClass, string> = {
   bicycle: "Bicycle",
 };
 
+const CLASS_COLOR: Record<ObjectClass, string> = {
+  person: "#047857",
+  car: "#1d4ed8",
+  motorcycle: "#d97706",
+  bus: "#7c3aed",
+  truck: "#dc2626",
+  bicycle: "#0891b2",
+};
+
 const BUCKET_OPTIONS: { value: Bucket; label: string }[] = [
   { value: "15min", label: "15 min" },
   { value: "hour", label: "Hour" },
   { value: "day", label: "Day" },
 ];
+
+function parseCompleteDate(value: string): Date | null {
+  if (!ISO_DATE_RE.test(value)) return null;
+  const [y, m, d] = value.split("-").map(Number);
+  if (y < MIN_YEAR || y > MAX_YEAR || m < 1 || m > 12 || d < 1 || d > 31) {
+    return null;
+  }
+  const utc = new Date(Date.UTC(y, m - 1, d));
+  if (
+    utc.getUTCFullYear() !== y ||
+    utc.getUTCMonth() !== m - 1 ||
+    utc.getUTCDate() !== d
+  ) {
+    return null;
+  }
+  return utc;
+}
 
 function formatBucketLabel(iso: string, bucket: Bucket): string {
   const dt = new Date(iso);
@@ -93,10 +132,11 @@ function formatShare(share: number | null | undefined): string {
   return share == null ? "—" : `${Math.round(share * 100)}%`;
 }
 
-function formatPeakHour(peak: PeakHour | null | undefined): string {
-  if (!peak) return "—";
-  const day = WEEKDAYS[peak.weekday] ?? "";
-  return `${day} ${String(peak.hour).padStart(2, "0")}:00`;
+function formatPeakHour(peak: PeakHour): string {
+  const day = FULL_WEEKDAYS[peak.weekday] ?? "";
+  const start = String(peak.hour).padStart(2, "0");
+  const end = String((peak.hour + 1) % 24).padStart(2, "0");
+  return `${day} ${start}:00–${end}:00`;
 }
 
 function KpiCard({
@@ -112,7 +152,7 @@ function KpiCard({
     <Card>
       <CardHeader className="pb-2">
         <CardDescription>{title}</CardDescription>
-        <CardTitle className="text-2xl">{value}</CardTitle>
+        <CardTitle className="text-xl">{value}</CardTitle>
       </CardHeader>
       {hint && (
         <CardContent className="pt-0 text-xs text-muted-foreground">
@@ -129,14 +169,31 @@ export function SiteDashboard({ siteId }: { siteId: number }) {
   const [bucket, setBucket] = useState<Bucket>("hour");
   const [selectedClasses, setSelectedClasses] = useState<ObjectClass[]>(ALL_CLASSES);
 
-  const dateRangeInvalid = Boolean(dateFrom && dateTo && dateFrom > dateTo);
-  const queryEnabled = Number.isFinite(siteId) && siteId > 0 && !dateRangeInvalid;
+  const parsedFrom = dateFrom ? parseCompleteDate(dateFrom) : null;
+  const parsedTo = dateTo ? parseCompleteDate(dateTo) : null;
+  const fromInvalid = dateFrom !== "" && parsedFrom === null;
+  const toInvalid = dateTo !== "" && parsedTo === null;
+  const dateRangeInvalid = Boolean(parsedFrom && parsedTo && dateFrom > dateTo);
+  const rangeDays =
+    parsedFrom && parsedTo
+      ? Math.floor((parsedTo.getTime() - parsedFrom.getTime()) / 86_400_000) + 1
+      : null;
+  const dateRangeTooLong = rangeDays !== null && rangeDays > MAX_RANGE_DAYS;
 
-  // Sorted so toggling classes off and back on reuses the same query cache entry.
+  const queryEnabled =
+    Number.isFinite(siteId) &&
+    siteId > 0 &&
+    !fromInvalid &&
+    !toInvalid &&
+    !dateRangeInvalid &&
+    !dateRangeTooLong;
+
+  // Preserve a consistent legend/tooltip order regardless of toggle sequence.
+  const orderedSelected = ALL_CLASSES.filter((c) => selectedClasses.includes(c));
   const classesParam =
-    selectedClasses.length === ALL_CLASSES.length
+    orderedSelected.length === ALL_CLASSES.length
       ? undefined
-      : [...selectedClasses].sort().join(",");
+      : [...orderedSelected].sort().join(",");
 
   const summaryQuery = useQuery({
     queryKey: ["dashboard", "summary", siteId, dateFrom, dateTo],
@@ -155,7 +212,15 @@ export function SiteDashboard({ siteId }: { siteId: number }) {
   });
 
   const timeseriesQuery = useQuery({
-    queryKey: ["dashboard", "timeseries", siteId, dateFrom, dateTo, bucket, classesParam ?? "all"],
+    queryKey: [
+      "dashboard",
+      "timeseries",
+      siteId,
+      dateFrom,
+      dateTo,
+      bucket,
+      classesParam ?? "all",
+    ],
     enabled: queryEnabled,
     queryFn: async () => {
       const { data } = await dashboardGetTimeseries({
@@ -182,50 +247,51 @@ export function SiteDashboard({ siteId }: { siteId: number }) {
     });
   };
 
-  const showVehicles = selectedClasses.some((c) => c !== "person");
-  const showPedestrians = selectedClasses.includes("person");
-
   const chartData: ChartRow[] = (timeseriesQuery.data?.points ?? []).map((pt) => {
     const counts = pt.counts;
+    const label = formatBucketLabel(pt.start, bucket);
     if (!pt.has_data || !counts) {
       return {
-        label: formatBucketLabel(pt.start, bucket),
+        label,
         hasData: false,
-        vehicles: null,
-        pedestrians: null,
+        person: null,
+        bicycle: null,
+        car: null,
+        motorcycle: null,
+        bus: null,
+        truck: null,
       };
     }
-    const vehicles = selectedClasses
-      .filter((c) => c !== "person")
-      .reduce((sum, c) => sum + (counts[c] ?? 0), 0);
     return {
-      label: formatBucketLabel(pt.start, bucket),
+      label,
       hasData: true,
-      vehicles: showVehicles ? vehicles : null,
-      pedestrians: showPedestrians ? (counts.person ?? 0) : null,
+      person: selectedClasses.includes("person") ? (counts.person ?? 0) : null,
+      bicycle: selectedClasses.includes("bicycle") ? (counts.bicycle ?? 0) : null,
+      car: selectedClasses.includes("car") ? (counts.car ?? 0) : null,
+      motorcycle: selectedClasses.includes("motorcycle") ? (counts.motorcycle ?? 0) : null,
+      bus: selectedClasses.includes("bus") ? (counts.bus ?? 0) : null,
+      truck: selectedClasses.includes("truck") ? (counts.truck ?? 0) : null,
     };
   });
 
+  const dateErrorMessage =
+    fromInvalid || toInvalid
+      ? `Enter complete dates between ${MIN_DATE} and ${MAX_DATE}.`
+      : dateRangeInvalid
+        ? "The “From” date must be on or before the “To” date."
+        : dateRangeTooLong
+          ? `Date range cannot exceed ${MAX_RANGE_DAYS} days.`
+          : null;
+
   const summary = summaryQuery.data;
+  const hasData = Boolean(summary && summary.days_of_data > 0);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <Link
-            to="/dashboard"
-            className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to sites
-          </Link>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Site #{siteId}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            All dates and hours are shown in Amman time ({LOCAL_TZ}).
-          </p>
-        </div>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <p className="text-sm text-muted-foreground">
+          All dates and hours are shown in Amman time ({LOCAL_TZ}).
+        </p>
 
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-1">
@@ -235,6 +301,8 @@ export function SiteDashboard({ siteId }: { siteId: number }) {
             <Input
               id="dashboard-from"
               type="date"
+              min={MIN_DATE}
+              max={MAX_DATE}
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
               className="w-40"
@@ -247,6 +315,8 @@ export function SiteDashboard({ siteId }: { siteId: number }) {
             <Input
               id="dashboard-to"
               type="date"
+              min={MIN_DATE}
+              max={MAX_DATE}
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
               className="w-40"
@@ -267,10 +337,10 @@ export function SiteDashboard({ siteId }: { siteId: number }) {
         </div>
       </div>
 
-      {dateRangeInvalid && (
+      {dateErrorMessage && (
         <Card className="border-amber-300 bg-amber-50">
           <CardContent className="py-3 text-sm text-amber-900">
-            The &ldquo;From&rdquo; date must be on or before the &ldquo;To&rdquo; date.
+            {dateErrorMessage}
           </CardContent>
         </Card>
       )}
@@ -290,7 +360,7 @@ export function SiteDashboard({ siteId }: { siteId: number }) {
             <Card key={i}>
               <CardHeader className="pb-2">
                 <CardDescription>Loading…</CardDescription>
-                <CardTitle className="text-2xl text-muted-foreground">—</CardTitle>
+                <CardTitle className="text-xl text-muted-foreground">—</CardTitle>
               </CardHeader>
             </Card>
           ))}
@@ -299,16 +369,16 @@ export function SiteDashboard({ siteId }: { siteId: number }) {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <KpiCard
             title="Total vehicles"
-            value={summary.total_vehicles.toLocaleString()}
+            value={hasData ? summary.total_vehicles.toLocaleString() : "No data"}
           />
           <KpiCard
             title="Total pedestrians"
-            value={summary.total_pedestrians.toLocaleString()}
+            value={hasData ? summary.total_pedestrians.toLocaleString() : "No data"}
           />
           <KpiCard
             title="Reachable share"
-            value={formatShare(summary.reachable_share)}
-            hint="Crossings heading toward this site"
+            value={hasData ? formatShare(summary.reachable_share) : "No data"}
+            hint="Traffic on this site's side of the road"
           />
           <KpiCard
             title="Days of data"
@@ -317,33 +387,41 @@ export function SiteDashboard({ siteId }: { siteId: number }) {
           />
           <KpiCard
             title="Peak hour"
-            value={formatPeakHour(summary.peak_hour)}
+            value={
+              !hasData ? "No data" : summary.peak_hour ? formatPeakHour(summary.peak_hour) : "—"
+            }
             hint={
-              summary.peak_hour
-                ? `Avg ${summary.peak_hour.avg_count.toLocaleString()} crossings`
-                : "No data"
+              !hasData
+                ? undefined
+                : summary.peak_hour
+                  ? `Avg ${summary.peak_hour.avg_count.toLocaleString()} crossings`
+                  : "No crossings recorded"
             }
           />
           <KpiCard
             title="Busiest weekday"
             value={
-              summary.busiest_weekday
-                ? (WEEKDAYS[summary.busiest_weekday.weekday] ?? "—")
-                : "—"
+              !hasData
+                ? "No data"
+                : summary.busiest_weekday
+                  ? (FULL_WEEKDAYS[summary.busiest_weekday.weekday] ?? "—")
+                  : "—"
             }
             hint={
-              summary.busiest_weekday
-                ? `Avg ${summary.busiest_weekday.avg_count.toLocaleString()} crossings`
-                : "No data"
+              !hasData
+                ? undefined
+                : summary.busiest_weekday
+                  ? `Avg ${summary.busiest_weekday.avg_count.toLocaleString()} crossings`
+                  : "No crossings recorded"
             }
           />
           <KpiCard
             title="Vehicle stops"
-            value={summary.vehicle_stops.toLocaleString()}
+            value={hasData ? summary.vehicle_stops.toLocaleString() : "No data"}
           />
           <KpiCard
             title="Pedestrian lingers"
-            value={summary.pedestrian_lingers.toLocaleString()}
+            value={hasData ? summary.pedestrian_lingers.toLocaleString() : "No data"}
           />
         </div>
       ) : null}
@@ -382,6 +460,10 @@ export function SiteDashboard({ siteId }: { siteId: number }) {
                   variant={active ? "default" : "outline"}
                   onClick={() => toggleClass(cls)}
                 >
+                  <span
+                    className="mr-1.5 inline-block h-2 w-2 rounded-full border border-white/50"
+                    style={{ backgroundColor: CLASS_COLOR[cls] }}
+                  />
                   {CLASS_LABEL[cls]}
                 </Button>
               );
@@ -424,16 +506,11 @@ export function SiteDashboard({ siteId }: { siteId: number }) {
                             <p className="text-muted-foreground">No data</p>
                           ) : (
                             <div className="space-y-0.5">
-                              {showVehicles && (
-                                <p className="text-blue-700">
-                                  Vehicles: {row.vehicles?.toLocaleString() ?? "—"}
+                              {orderedSelected.map((cls) => (
+                                <p key={cls} style={{ color: CLASS_COLOR[cls] }}>
+                                  {CLASS_LABEL[cls]}: {row[cls]?.toLocaleString() ?? "—"}
                                 </p>
-                              )}
-                              {showPedestrians && (
-                                <p className="text-emerald-700">
-                                  Pedestrians: {row.pedestrians?.toLocaleString() ?? "—"}
-                                </p>
-                              )}
+                              ))}
                             </div>
                           )}
                         </div>
@@ -441,28 +518,18 @@ export function SiteDashboard({ siteId }: { siteId: number }) {
                     }}
                   />
                   <Legend />
-                  {showVehicles && (
+                  {orderedSelected.map((cls) => (
                     <Line
+                      key={cls}
                       type="monotone"
-                      dataKey="vehicles"
-                      name="Vehicles"
-                      stroke="#1d4ed8"
+                      dataKey={cls}
+                      name={CLASS_LABEL[cls]}
+                      stroke={CLASS_COLOR[cls]}
                       strokeWidth={2}
                       dot={{ r: bucket === "15min" ? 2 : 3 }}
                       connectNulls={false}
                     />
-                  )}
-                  {showPedestrians && (
-                    <Line
-                      type="monotone"
-                      dataKey="pedestrians"
-                      name="Pedestrians"
-                      stroke="#047857"
-                      strokeWidth={2}
-                      dot={{ r: bucket === "15min" ? 2 : 3 }}
-                      connectNulls={false}
-                    />
-                  )}
+                  ))}
                 </LineChart>
               </ResponsiveContainer>
             </div>

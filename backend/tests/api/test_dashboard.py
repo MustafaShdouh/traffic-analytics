@@ -51,6 +51,7 @@ def _add_video(
     session.refresh(video)
     return video
 
+
 def _add_count(
     session: Session,
     video_id: int,
@@ -96,7 +97,7 @@ def _add_stop(
             duration_s=duration_s,
         )
     )
-    session.commit()    
+    session.commit()
 
 
 def test_list_sites_filters_by_owner_and_status(
@@ -218,7 +219,7 @@ def test_summary_and_timeseries_access_control(
     client_token: str,
     other_client_token: str,
 ) -> None:
-    """Contract 5.5: enforce 401/403/404 and admin review access on summary & timeseries."""
+    """FR-24/FR-25: enforce 401/403/404 and admin review access on summary & timeseries."""
     assert client_a.id is not None
     assert seeded_site.id is not None
 
@@ -285,7 +286,7 @@ def test_summary_counts_averages_stops_and_date_filter(
     seeded_site: Site,
     client_token: str,
 ) -> None:
-    """Averages divide only by covered local days and ignore unprocessed videos."""
+    """FR-25/FR-29: averages divide only by covered local days and ignore unprocessed videos."""
     assert seeded_site.id is not None
     sid = seeded_site.id
 
@@ -293,70 +294,142 @@ def test_summary_counts_averages_stops_and_date_filter(
     v1 = _add_video(session, sid, datetime(2026, 12, 21, 8, 0, tzinfo=TZ), 7200.0)
     assert v1.id is not None
     _add_count(
-        session, v1.id, sid, datetime(2026, 12, 21, 8, 0, tzinfo=TZ),
-        ObjectClass.car, Direction.a_to_b, 10, reachable=True,
+        session,
+        v1.id,
+        sid,
+        datetime(2026, 12, 21, 8, 0, tzinfo=TZ),
+        ObjectClass.car,
+        Direction.a_to_b,
+        10,
+        reachable=True,
     )
     _add_count(
-        session, v1.id, sid, datetime(2026, 12, 21, 8, 15, tzinfo=TZ),
-        ObjectClass.person, Direction.b_to_a, 5, reachable=False,
+        session,
+        v1.id,
+        sid,
+        datetime(2026, 12, 21, 8, 15, tzinfo=TZ),
+        ObjectClass.person,
+        Direction.b_to_a,
+        5,
+        reachable=False,
     )
     _add_count(
-        session, v1.id, sid, datetime(2026, 12, 21, 9, 0, tzinfo=TZ),
-        ObjectClass.bus, Direction.a_to_b, 2, reachable=True,
+        session,
+        v1.id,
+        sid,
+        datetime(2026, 12, 21, 9, 0, tzinfo=TZ),
+        ObjectClass.bus,
+        Direction.a_to_b,
+        2,
+        reachable=True,
     )
     _add_stop(
-        session, v1.id, sid, StopKind.vehicle_stop, ObjectClass.car,
-        datetime(2026, 12, 21, 8, 10, tzinfo=TZ), 120.0,
+        session,
+        v1.id,
+        sid,
+        StopKind.vehicle_stop,
+        ObjectClass.car,
+        datetime(2026, 12, 21, 8, 10, tzinfo=TZ),
+        120.0,
     )
     _add_stop(
-        session, v1.id, sid, StopKind.pedestrian_linger, ObjectClass.person,
-        datetime(2026, 12, 21, 8, 20, tzinfo=TZ), 30.0,
+        session,
+        v1.id,
+        sid,
+        StopKind.pedestrian_linger,
+        ObjectClass.person,
+        datetime(2026, 12, 21, 8, 20, tzinfo=TZ),
+        30.0,
     )
 
     # Mon Dec 28, 08:00-09:00 Amman (second covered Monday for hour 8)
     v2 = _add_video(session, sid, datetime(2026, 12, 28, 8, 0, tzinfo=TZ), 3600.0)
     assert v2.id is not None
     _add_count(
-        session, v2.id, sid, datetime(2026, 12, 28, 8, 0, tzinfo=TZ),
-        ObjectClass.truck, Direction.a_to_b, 3, reachable=True,
+        session,
+        v2.id,
+        sid,
+        datetime(2026, 12, 28, 8, 0, tzinfo=TZ),
+        ObjectClass.truck,
+        Direction.a_to_b,
+        3,
+        reachable=True,
     )
     _add_count(
-        session, v2.id, sid, datetime(2026, 12, 28, 8, 30, tzinfo=TZ),
-        ObjectClass.person, Direction.a_to_b, 2, reachable=False,
+        session,
+        v2.id,
+        sid,
+        datetime(2026, 12, 28, 8, 30, tzinfo=TZ),
+        ObjectClass.person,
+        Direction.a_to_b,
+        2,
+        reachable=False,
     )
     _add_stop(
-        session, v2.id, sid, StopKind.vehicle_stop, ObjectClass.truck,
-        datetime(2026, 12, 28, 8, 15, tzinfo=TZ), 180.0,
+        session,
+        v2.id,
+        sid,
+        StopKind.vehicle_stop,
+        ObjectClass.truck,
+        datetime(2026, 12, 28, 8, 15, tzinfo=TZ),
+        180.0,
     )
 
     # Tue Dec 22, 14:00-15:00 Amman (highest average hour and weekday)
     v3 = _add_video(session, sid, datetime(2026, 12, 22, 14, 0, tzinfo=TZ), 3600.0)
     assert v3.id is not None
     _add_count(
-        session, v3.id, sid, datetime(2026, 12, 22, 14, 0, tzinfo=TZ),
-        ObjectClass.bicycle, Direction.a_to_b, 4, reachable=True,
+        session,
+        v3.id,
+        sid,
+        datetime(2026, 12, 22, 14, 0, tzinfo=TZ),
+        ObjectClass.bicycle,
+        Direction.a_to_b,
+        4,
+        reachable=True,
     )
     _add_count(
-        session, v3.id, sid, datetime(2026, 12, 22, 14, 15, tzinfo=TZ),
-        ObjectClass.motorcycle, Direction.b_to_a, 4, reachable=False,
+        session,
+        v3.id,
+        sid,
+        datetime(2026, 12, 22, 14, 15, tzinfo=TZ),
+        ObjectClass.motorcycle,
+        Direction.b_to_a,
+        4,
+        reachable=False,
     )
     _add_count(
-        session, v3.id, sid, datetime(2026, 12, 22, 14, 30, tzinfo=TZ),
-        ObjectClass.person, Direction.a_to_b, 10, reachable=True,
+        session,
+        v3.id,
+        sid,
+        datetime(2026, 12, 22, 14, 30, tzinfo=TZ),
+        ObjectClass.person,
+        Direction.a_to_b,
+        10,
+        reachable=True,
     )
 
     # Unprocessed video on Wed Dec 23 must be ignored completely
-    v4 = _add_video(
-        session, sid, datetime(2026, 12, 23, 12, 0, tzinfo=TZ), 3600.0, processed=False
-    )
+    v4 = _add_video(session, sid, datetime(2026, 12, 23, 12, 0, tzinfo=TZ), 3600.0, processed=False)
     assert v4.id is not None
     _add_count(
-        session, v4.id, sid, datetime(2026, 12, 23, 12, 0, tzinfo=TZ),
-        ObjectClass.car, Direction.a_to_b, 999, reachable=True,
+        session,
+        v4.id,
+        sid,
+        datetime(2026, 12, 23, 12, 0, tzinfo=TZ),
+        ObjectClass.car,
+        Direction.a_to_b,
+        999,
+        reachable=True,
     )
     _add_stop(
-        session, v4.id, sid, StopKind.vehicle_stop, ObjectClass.car,
-        datetime(2026, 12, 23, 12, 10, tzinfo=TZ), 120.0,
+        session,
+        v4.id,
+        sid,
+        StopKind.vehicle_stop,
+        ObjectClass.car,
+        datetime(2026, 12, 23, 12, 10, tzinfo=TZ),
+        120.0,
     )
 
     res_all = client.get(f"/api/v1/dashboard/sites/{sid}/summary", headers=_auth(client_token))
@@ -409,18 +482,30 @@ def test_summary_reachable_share_is_one_when_all_reachable(
     seeded_site: Site,
     client_token: str,
 ) -> None:
-    """Contract 5.5: reachable_share is 1.0 when all crossings are reachable (e.g. both)."""
+    """FR-25: reachable_share is 1.0 when all crossings are reachable (e.g. both)."""
     assert seeded_site.id is not None
     sid = seeded_site.id
     v = _add_video(session, sid, datetime(2026, 12, 26, 10, 0, tzinfo=TZ), 3600.0)
     assert v.id is not None
     _add_count(
-        session, v.id, sid, datetime(2026, 12, 26, 10, 0, tzinfo=TZ),
-        ObjectClass.car, Direction.a_to_b, 6, reachable=True,
+        session,
+        v.id,
+        sid,
+        datetime(2026, 12, 26, 10, 0, tzinfo=TZ),
+        ObjectClass.car,
+        Direction.a_to_b,
+        6,
+        reachable=True,
     )
     _add_count(
-        session, v.id, sid, datetime(2026, 12, 26, 10, 15, tzinfo=TZ),
-        ObjectClass.person, Direction.b_to_a, 4, reachable=True,
+        session,
+        v.id,
+        sid,
+        datetime(2026, 12, 26, 10, 15, tzinfo=TZ),
+        ObjectClass.person,
+        Direction.b_to_a,
+        4,
+        reachable=True,
     )
 
     res = client.get(f"/api/v1/dashboard/sites/{sid}/summary", headers=_auth(client_token))
@@ -443,23 +528,43 @@ def test_timeseries_buckets_gaps_and_class_filter(
     v1 = _add_video(session, sid, datetime(2026, 12, 26, 8, 0, tzinfo=TZ), 3600.0)
     assert v1.id is not None
     _add_count(
-        session, v1.id, sid, datetime(2026, 12, 26, 8, 0, tzinfo=TZ),
-        ObjectClass.car, Direction.a_to_b, 10,
+        session,
+        v1.id,
+        sid,
+        datetime(2026, 12, 26, 8, 0, tzinfo=TZ),
+        ObjectClass.car,
+        Direction.a_to_b,
+        10,
     )
     _add_count(
-        session, v1.id, sid, datetime(2026, 12, 26, 8, 15, tzinfo=TZ),
-        ObjectClass.car, Direction.b_to_a, 5,
+        session,
+        v1.id,
+        sid,
+        datetime(2026, 12, 26, 8, 15, tzinfo=TZ),
+        ObjectClass.car,
+        Direction.b_to_a,
+        5,
     )
     _add_count(
-        session, v1.id, sid, datetime(2026, 12, 26, 8, 30, tzinfo=TZ),
-        ObjectClass.person, Direction.a_to_b, 7,
+        session,
+        v1.id,
+        sid,
+        datetime(2026, 12, 26, 8, 30, tzinfo=TZ),
+        ObjectClass.person,
+        Direction.a_to_b,
+        7,
     )
 
     v2 = _add_video(session, sid, datetime(2026, 12, 27, 10, 0, tzinfo=TZ), 3600.0)
     assert v2.id is not None
     _add_count(
-        session, v2.id, sid, datetime(2026, 12, 27, 10, 0, tzinfo=TZ),
-        ObjectClass.bus, Direction.a_to_b, 3,
+        session,
+        v2.id,
+        sid,
+        datetime(2026, 12, 27, 10, 0, tzinfo=TZ),
+        ObjectClass.bus,
+        Direction.a_to_b,
+        3,
     )
 
     url = f"/api/v1/dashboard/sites/{sid}/timeseries"
@@ -473,9 +578,7 @@ def test_timeseries_buckets_gaps_and_class_filter(
     assert res_hour.status_code == 200
     hour_pts = res_hour.json()["points"]
     assert len(hour_pts) == 24
-    assert datetime.fromisoformat(hour_pts[0]["start"]) == datetime(
-        2026, 12, 26, 0, 0, tzinfo=TZ
-    )
+    assert datetime.fromisoformat(hour_pts[0]["start"]) == datetime(2026, 12, 26, 0, 0, tzinfo=TZ)
     assert hour_pts[0]["has_data"] is False
     assert hour_pts[0]["counts"] is None
     assert hour_pts[8]["has_data"] is True
@@ -551,10 +654,49 @@ def test_timeseries_buckets_gaps_and_class_filter(
 
     # Validation errors
     assert (
-        client.get(url, params={"classes": "plane"}, headers=_auth(client_token)).status_code
-        == 422
+        client.get(url, params={"classes": "plane"}, headers=_auth(client_token)).status_code == 422
     )
     assert (
-        client.get(url, params={"bucket": "week"}, headers=_auth(client_token)).status_code
-        == 422
+        client.get(url, params={"bucket": "week"}, headers=_auth(client_token)).status_code == 422
     )
+
+
+def test_summary_and_timeseries_reject_invalid_or_huge_date_ranges(
+    client: TestClient,
+    session: Session,
+    seeded_site: Site,
+    client_token: str,
+) -> None:
+    """FR-25: reject out-of-bounds, reversed, and oversized date ranges with 400."""
+    assert seeded_site.id is not None
+    sid = seeded_site.id
+    _add_video(session, sid, datetime(2026, 12, 26, 8, 0, tzinfo=TZ), 3600.0)
+
+    bad_params = [
+        {"from": "0001-01-01", "to": "9999-12-31"},
+        {"from": "0002-01-01"},
+        {"to": "9999-12-31"},
+        {"from": "2024-01-01", "to": "2025-01-01"},  # 367 days
+        {"from": "2026-12-27", "to": "2026-12-20"},  # reversed
+        {"from": "2020-01-01"},  # open-ended span > 366 days to 2026-12-26
+    ]
+    for path in ("summary", "timeseries"):
+        url = f"/api/v1/dashboard/sites/{sid}/{path}"
+        for params in bad_params:
+            res = client.get(url, params=params, headers=_auth(client_token))
+            assert res.status_code == 400, f"{path} {params} -> {res.status_code}: {res.text}"
+
+    # Exactly 366 days (leap year) is allowed
+    ok_summary = client.get(
+        f"/api/v1/dashboard/sites/{sid}/summary",
+        params={"from": "2024-01-01", "to": "2024-12-31"},
+        headers=_auth(client_token),
+    )
+    assert ok_summary.status_code == 200
+    ok_ts = client.get(
+        f"/api/v1/dashboard/sites/{sid}/timeseries",
+        params={"from": "2024-01-01", "to": "2024-12-31", "bucket": "day"},
+        headers=_auth(client_token),
+    )
+    assert ok_ts.status_code == 200
+    assert len(ok_ts.json()["points"]) == 366
